@@ -1,0 +1,74 @@
+            
+
+            // ================= WEATHER =================
+            case 'weather': {
+                try {
+                    if (!text) return reply("🌍 Please provide a city or town name!");
+                    const response = await fetch(`http://api.openweathermap.org/data/2.5/weather?q=${text}&units=metric&appid=1ad47ec6172f19dfaf89eb3307f74785`);
+                    const data = await response.json();
+                    if (data.cod !== 200) return reply("❌ Unable to find that location. Please check the spelling.");
+
+                    const weatherText = `
+🌤️ *Weather Report for ${data.name}*
+🌡️ Temperature: ${data.main.temp}°C
+🌬️ Feels Like: ${data.main.feels_like}°C
+🌧️ Rain Volume: ${data.rain?.['1h'] || 0} mm
+☁️ Cloudiness: ${data.clouds.all}%
+💧 Humidity: ${data.main.humidity}%
+🌪️ Wind Speed: ${data.wind.speed} m/s
+📝 Condition: ${data.weather[0].description}
+🌄 Sunrise: ${new Date(data.sys.sunrise*1000).toLocaleTimeString()}
+🌅 Sunset: ${new Date(data.sys.sunset*1000).toLocaleTimeString()}
+`;
+                    await reply(weatherText);
+                } catch (e) {
+                    console.error("Weather command error:", e);
+                    reply("❌ Unable to retrieve weather information.");
+                }
+                break;
+            }
+
+            // ================= CHECKTIME =================
+            case 'checktime':
+            case 'time': {
+                try {
+                    if (!text) return reply("🌍 Please provide a city or country name to check the local time.");
+                    await reply(`⏳ Checking local time for *${text}*...`);
+                    const tzRes = await fetch(`https://worldtimeapi.org/api/timezone`);
+                    const timezones = await tzRes.json();
+                    const match = timezones.find(tz => tz.toLowerCase().includes(text.toLowerCase()));
+                    if (!match) return reply(`❌ Could not find timezone for *${text}*.`);
+                    const res = await fetch(`https://worldtimeapi.org/api/timezone/${match}`);
+                    const data = await res.json();
+                    const datetime = new Date(data.datetime);
+                    const hours = datetime.getHours();
+                    const greeting = hours < 12 ? "🌅 Good Morning" : hours < 18 ? "🌞 Good Afternoon" : "🌙 Good Evening";
+                    const timeText = `
+🕒 Local Time in ${text}
+${greeting} 👋
+📍 Timezone: ${data.timezone}
+⏰ Time: ${datetime.toLocaleTimeString()}
+📆 Date: ${datetime.toDateString()}
+⏱️ Uptime: ${formatUptime(process.uptime())}`;
+                    await reply(timeText);
+                } catch (e) {
+                    console.error("checktime error:", e);
+                    reply("❌ Unable to fetch time for that city.");
+                }
+                break;
+            }
+
+            // ================= GITCLONE =================
+            case 'gitclone': {
+                try {
+                    if (!args[0]) return reply("❌ Provide a GitHub repo link.");
+                    if (!args[0].includes('github.com')) return reply("❌ Not a valid GitHub link!");
+                    const regex = /(?:https|git)(?::\/\/|@)github\.com[\/:]([^\/:]+)\/(.+)/i;
+                    let [, user, repo] = args[0].match(regex) || [];
+                    repo = repo.replace(/.git$/, '');
+                    const zipUrl = `https://api.github.com/repos/${user}/${repo}/zipball`;
+                    const head = await fetch(zipUrl, { method: 'HEAD' });
+                    const contentDisp = head.headers.get('content-disposition');
+                    const filenameMatch = contentDisp?.match(/attachment; filename=(.*)/);
+                    const filename = filenameMatch ? filenameMatch[1] : `${repo}.zip`;
+                    await nato.sendMessage(from, { document: { url: zipUrl }, fileName: filename, mimetype: 'application/zip' }, { quoted: m });
